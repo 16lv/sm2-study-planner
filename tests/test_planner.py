@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -166,3 +167,37 @@ def test_overview_summary_tracks_assessments_and_due_topics() -> None:
     ass_id = client.get("/api/assessments").json()[0]["id"]
     assert client.patch(f"/api/assessments/{ass_id}/complete", json={"completed": True}).status_code == 200
     assert client.get("/api/assessments", params={"pending_only": "true"}).json() == []
+
+
+def test_module_detail_endpoint_returns_nested_work_and_404_when_missing(
+    tmp_path: Path,
+) -> None:
+    app = create_app(db_path=str(tmp_path / "detail.db"))
+    with TestClient(app) as client:
+        client.post(
+            "/api/modules",
+            json={"code": "CM2203", "title": "Informatics", "credits": 20, "semester": "Spring"},
+        )
+        client.post(
+            "/api/assessments",
+            json={
+                "module_code": "CM2203",
+                "title": "Coursework Report",
+                "weight_pct": 50,
+                "due_date": date.today().isoformat(),
+            },
+        )
+        client.post(
+            "/api/topics",
+            json={"module_code": "CM2203", "topic": "Huffman coding proof"},
+        )
+
+        detail_res = client.get("/api/modules/cm2203")
+        assert detail_res.status_code == 200
+        detail = detail_res.json()
+        assert detail["code"] == "CM2203"
+        assert detail["pending_assessments"] == 1
+        assert detail["due_topics"] == 1
+        assert len(detail["assessments"]) == 1
+        assert detail["topics"][0]["topic"] == "Huffman coding proof"
+        assert client.get("/api/modules/UNKNOWN").status_code == 404

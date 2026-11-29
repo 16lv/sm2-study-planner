@@ -34,6 +34,7 @@ pip install -e ".[dev]"
 | `GET` | `/` | Embedded single-page web workspace |
 | `GET` | `/api/overview` | Summary counts across modules, overdue coursework, and due topics |
 | `POST` / `GET` | `/api/modules` | Register/update or list modules |
+| `GET` | `/api/modules/{code}` | Fetch a module with nested assessments, topics, and pending counts |
 | `DELETE` | `/api/modules/{code}` | Remove a module and cascading assessments/topics (`204`) |
 | `POST` / `GET` | `/api/assessments` | Log coursework deadlines or filter by `?module_code=` / `?pending_only=true` |
 | `PATCH` | `/api/assessments/{id}/complete` | Toggle coursework completion state |
