@@ -207,6 +207,17 @@ class PlannerDatabase:
             "completed": payload.completed,
         }
 
+    @staticmethod
+    def _row_to_assessment(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "module_code": row["module_code"],
+            "title": row["title"],
+            "weight_pct": row["weight_pct"],
+            "due_date": row["due_date"],
+            "completed": bool(row["completed"]),
+        }
+
     def list_assessments(
         self,
         module_code: str | None = None,
@@ -225,17 +236,7 @@ class PlannerDatabase:
                 f"SELECT * FROM assessments {where_sql} ORDER BY due_date ASC",
                 params,
             ).fetchall()
-        return [
-            {
-                "id": r["id"],
-                "module_code": r["module_code"],
-                "title": r["title"],
-                "weight_pct": r["weight_pct"],
-                "due_date": r["due_date"],
-                "completed": bool(r["completed"]),
-            }
-            for r in rows
-        ]
+        return [self._row_to_assessment(r) for r in rows]
 
     def set_assessment_completed(self, assessment_id: int, completed: bool) -> dict[str, Any]:
         with self._lock:
@@ -252,13 +253,39 @@ class PlannerDatabase:
             ).fetchone()
         if row is None:
             raise KeyError(f"Assessment ID {assessment_id} not found")
+        return self._row_to_assessment(row)
+
+    def get_module_detail(self, module_code: str) -> dict[str, Any]:
+        code = module_code.strip().upper()
+        today = date.today().isoformat()
+        with self._lock:
+            mod_row = self._conn.execute(
+                "SELECT code, title, credits, semester, created_at FROM modules WHERE code = ?",
+                (code,),
+            ).fetchone()
+            if mod_row is None:
+                raise KeyError(f"Module '{code}' does not exist")
+            assessments = [
+                self._row_to_assessment(r)
+                for r in self._conn.execute(
+                    "SELECT * FROM assessments WHERE module_code = ? ORDER BY due_date ASC",
+                    (code,),
+                ).fetchall()
+            ]
+            topics = [
+                dict(r)
+                for r in self._conn.execute(
+                    "SELECT * FROM revision_topics WHERE module_code = ? "
+                    "ORDER BY next_review_date ASC, id ASC",
+                    (code,),
+                ).fetchall()
+            ]
         return {
-            "id": row["id"],
-            "module_code": row["module_code"],
-            "title": row["title"],
-            "weight_pct": row["weight_pct"],
-            "due_date": row["due_date"],
-            "completed": bool(row["completed"]),
+            **dict(mod_row),
+            "pending_assessments": sum(1 for item in assessments if not item["completed"]),
+            "due_topics": sum(1 for item in topics if str(item["next_review_date"]) <= today),
+            "assessments": assessments,
+            "topics": topics,
         }
 
     def delete_assessment(self, assessment_id: int) -> bool:
@@ -541,6 +568,13 @@ def create_app(db: PlannerDatabase | None = None, db_path: str | None = None) ->
     @app.get("/api/modules")
     def list_modules() -> list[dict[str, Any]]:
         return get_db().list_modules()
+
+    @app.get("/api/modules/{code}")
+    def get_module_detail(code: str) -> dict[str, Any]:
+        try:
+            return get_db().get_module_detail(code)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.delete("/api/modules/{code}", status_code=204)
     def delete_module(code: str) -> Response:
