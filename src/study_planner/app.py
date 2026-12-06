@@ -50,7 +50,7 @@ def compute_sm2_schedule(
     interval_days: int,
 ) -> tuple[int, float, int]:
     """Calculate next repetition count, easiness factor (>= 1.3), and interval in days."""
-    if quality < 0 or quality > 5:
+    if isinstance(quality, bool) or not isinstance(quality, int) or quality < 0 or quality > 5:
         raise ValueError("SM-2 quality rating must be between 0 and 5")
 
     if quality < 3:
@@ -422,6 +422,40 @@ class PlannerDatabase:
             },
         }
 
+    def export_assessments_ics(self, pending_only: bool = True) -> str:
+        """Render scheduled coursework deadlines as an RFC 5545 iCalendar feed."""
+        def _escape_ics(val: str) -> str:
+            return (
+                val.replace("\\", "\\\\")
+                .replace(";", "\\;")
+                .replace(",", "\\,")
+                .replace("\n", "\\n")
+            )
+
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        lines = [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//shss7//sm2-study-planner//EN",
+            "CALSCALE:GREGORIAN",
+        ]
+        for item in self.list_assessments(pending_only=pending_only):
+            due_compact = str(item["due_date"]).replace("-", "")
+            status_word = "COMPLETED" if item["completed"] else "PENDING"
+            lines.extend(
+                [
+                    "BEGIN:VEVENT",
+                    f"UID:assessment-{item['id']}@shss7.agency",
+                    f"DTSTAMP:{stamp}",
+                    f"DTSTART;VALUE=DATE:{due_compact}",
+                    f"SUMMARY:{_escape_ics(f'{item['module_code']}: {item['title']}')}",
+                    f"DESCRIPTION:{_escape_ics(f'Weight {item['weight_pct']}% · Status: {status_word}')}",
+                    "END:VEVENT",
+                ]
+            )
+        lines.append("END:VCALENDAR")
+        return "\r\n".join(lines) + "\r\n"
+
 
 def create_app(db: PlannerDatabase | None = None, db_path: str | None = None) -> FastAPI:
     owns_db = db is None
@@ -597,6 +631,15 @@ def create_app(db: PlannerDatabase | None = None, db_path: str | None = None) ->
         pending_only: bool = False,
     ) -> list[dict[str, Any]]:
         return get_db().list_assessments(module_code, pending_only=pending_only)
+
+    @app.get("/api/assessments/export.ics")
+    def export_assessments_ical(pending_only: bool = True) -> Response:
+        ics_body = get_db().export_assessments_ics(pending_only=pending_only)
+        return Response(
+            content=ics_body,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="assessments.ics"'},
+        )
 
     @app.patch("/api/assessments/{assessment_id}/complete")
     def set_assessment_completed(

@@ -37,6 +37,7 @@ pip install -e ".[dev]"
 | `GET` | `/api/modules/{code}` | Fetch a module with nested assessments, topics, and pending counts |
 | `DELETE` | `/api/modules/{code}` | Remove a module and cascading assessments/topics (`204`) |
 | `POST` / `GET` | `/api/assessments` | Log coursework deadlines or filter by `?module_code=` / `?pending_only=true` |
+| `GET` | `/api/assessments/export.ics` | Export coursework deadlines as an RFC 5545 `.ics` calendar feed |
 | `PATCH` | `/api/assessments/{id}/complete` | Toggle coursework completion state |
 | `DELETE` | `/api/assessments/{id}` | Remove an assessment (`204`) |
 | `POST` / `GET` | `/api/topics` | Add (JSON body) or list revision flashcards |
@@ -94,4 +95,4 @@ pytest -v
 ## Known Limitations & Future Improvements
 
 - Single-user local deployment with no authentication or multi-user workspaces.
-- The embedded HTML workspace exposes module and topic creation; exposing assessment toggling and inline review buttons directly in the UI alongside iCalendar (`.ics`) deadline export is planned.
+- The embedded HTML workspace focuses on module and topic creation; assessment completion toggling and inline review buttons remain API-driven (paired with `/api/assessments/export.ics` calendar export).

@@ -201,3 +201,32 @@ def test_module_detail_endpoint_returns_nested_work_and_404_when_missing(
         assert len(detail["assessments"]) == 1
         assert detail["topics"][0]["topic"] == "Huffman coding proof"
         assert client.get("/api/modules/UNKNOWN").status_code == 404
+
+
+def test_assessments_icalendar_export_and_boolean_quality_guard(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="between 0 and 5"):
+        compute_sm2_schedule(quality=True, repetitions=0, easiness=2.5, interval_days=1)  # type: ignore[arg-type]
+
+    app = create_app(db_path=str(tmp_path / "ics.db"))
+    with TestClient(app) as client:
+        client.post(
+            "/api/modules",
+            json={"code": "CM2301", "title": "Compilers", "credits": 20, "semester": "Spring"},
+        )
+        client.post(
+            "/api/assessments",
+            json={
+                "module_code": "CM2301",
+                "title": "Parser, AST & Codegen",
+                "weight_pct": 40,
+                "due_date": "2026-12-18",
+            },
+        )
+        ics_res = client.get("/api/assessments/export.ics")
+        assert ics_res.status_code == 200
+        assert "text/calendar" in ics_res.headers["content-type"]
+        body = ics_res.text
+        assert "BEGIN:VCALENDAR" in body
+        assert "DTSTART;VALUE=DATE:20261218" in body
+        assert "SUMMARY:CM2301: Parser\\, AST & Codegen" in body
+        assert "END:VCALENDAR" in body
