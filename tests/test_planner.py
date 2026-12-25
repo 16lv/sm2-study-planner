@@ -117,7 +117,7 @@ def test_full_module_assessment_due_queue_and_lazy_db(tmp_path: Path) -> None:
     assert client.delete(f"/api/topics/{extra_id}").status_code == 204
     assert client.delete(f"/api/topics/{extra_id}").status_code == 404
 
-    # Deleting module cascades cleanly to assessments and revision topics
+    # Deleting a module cascades to its assessments and revision topics
     assert client.delete("/api/modules/CM2102").status_code == 204
     assert client.get("/api/assessments").json() == []
     assert client.get("/api/topics").json() == []

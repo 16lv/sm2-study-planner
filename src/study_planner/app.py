@@ -423,7 +423,6 @@ class PlannerDatabase:
         }
 
     def export_assessments_ics(self, pending_only: bool = True) -> str:
-        """Render scheduled coursework deadlines as an RFC 5545 iCalendar feed."""
         def _escape_ics(val: str) -> str:
             return (
                 val.replace("\\", "\\\\")
